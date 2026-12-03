@@ -1,25 +1,24 @@
 name: RokhpadBot
 
-# Hands-off runtime: no human or model should need to click Run workflow.
+# Hands-off runtime: restart without human/model clicks under normal conditions.
 #
 # Why GitHub Actions: api.telegram.org is unreachable from Iran; runners are outside.
 #
 # Design:
 # - One long-polling session ~5h50m (under the 6h job limit).
-# - Cron every hour. While a session is alive, concurrency keeps only one poller;
-#   at most one follow-up run stays pending and starts when the current session ends.
-# - That makes restart automatic: end of session → pending/next hourly tick → new session.
-# - push/workflow_dispatch remain for emergency use only, not for normal operation.
+# - Cron every 30 minutes so when a session ends a pending/next tick is usually ready.
+# - concurrency keeps only one active poller (Telegram allows one getUpdates consumer).
+# - push still starts a session immediately (used for recovery / keepalive).
 #
-# Honest limit: GitHub may delay schedule triggers under load. Hourly ticks minimize
-# the blind gap. This is not a paid always-on VPS SLA.
+# Honest limit: GitHub may delay or skip schedule events. This is not a paid VPS SLA.
+# A separate Grok watchdog automation may push a keepalive file if the gap grows large.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
   schedule:
-    - cron: "0 * * * *"
+    - cron: "*/30 * * * *"
 
 concurrency:
   group: rokhpadbot-poller
@@ -64,5 +63,5 @@ jobs:
         if: always()
         run: |
           echo "Session finished at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "Hands-off mode: hourly schedule + concurrency should start the next session without manual Run."
+          echo "Hands-off: schedule */30 + concurrency should start the next session without manual Run."
           echo "The database is intentionally ephemeral: no visitor data is ever committed."
