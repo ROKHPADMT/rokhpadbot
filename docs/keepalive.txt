@@ -1,0 +1,4 @@
+RokhpadBot keepalive
+last_wake_utc: 2026-12-03T16:12:00Z
+reason: recovery after schedule gap following run #58 (ended ~2026-12-02)
+note: a push to main starts the bot workflow immediately
