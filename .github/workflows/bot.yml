@@ -1,24 +1,15 @@
 name: RokhpadBot
 
-# Hands-off runtime: restart without human/model clicks under normal conditions.
-#
-# Why GitHub Actions: api.telegram.org is unreachable from Iran; runners are outside.
-#
-# Design:
-# - One long-polling session ~5h50m (under the 6h job limit).
-# - Cron every 30 minutes so when a session ends a pending/next tick is usually ready.
-# - concurrency keeps only one active poller (Telegram allows one getUpdates consumer).
-# - push still starts a session immediately (used for recovery / keepalive).
-#
-# Honest limit: GitHub may delay or skip schedule events. This is not a paid VPS SLA.
-# A separate Grok watchdog automation may push a keepalive file if the gap grows large.
+# GitHub-hosted runtime: one polling session stays below the 6-hour job limit.
+# A separate watchdog workflow dispatches a replacement session when this one ends.
+# The daily schedule is a fallback; the watchdog is the primary recovery mechanism.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "17 0 * * *"
 
 concurrency:
   group: rokhpadbot-poller
@@ -57,11 +48,19 @@ jobs:
           ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
           PYTHONUNBUFFERED: "1"
         run: |
-          timeout --signal=INT 21000 python rokbot.py || true
+          set +e
+          timeout --signal=INT --kill-after=30s 21000 python rokbot.py
+          status=$?
+          if [ "$status" -eq 124 ] || [ "$status" -eq 130 ]; then
+            echo "Polling session reached its planned time limit and was stopped cleanly."
+            exit 0
+          fi
+          echo "Bot process exited unexpectedly with status $status."
+          exit "$status"
 
       - name: Session summary
         if: always()
         run: |
           echo "Session finished at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "Hands-off: schedule */30 + concurrency should start the next session without manual Run."
-          echo "The database is intentionally ephemeral: no visitor data is ever committed."
+          echo "A separate watchdog checks for a missing poller and dispatches a replacement."
+          echo "The database remains ephemeral; visitor data is never committed."
