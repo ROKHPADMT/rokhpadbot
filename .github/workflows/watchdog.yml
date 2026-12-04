@@ -34,7 +34,7 @@ jobs:
 
             const runs = data.workflow_runs || [];
             const active = runs.find(run =>
-              ["queued", "in_progress", "waiting", "requested"].includes(run.status)
+              ["queued", "pending", "in_progress", "waiting", "requested"].includes(run.status)
             );
 
             if (active) {
