@@ -2,14 +2,15 @@ name: RokhpadBot
 
 # GitHub-hosted runtime: one polling session stays below the 6-hour job limit.
 # A separate watchdog workflow dispatches a replacement session when this one ends.
-# The six-hour schedule is a fallback; the watchdog is the primary recovery mechanism.
+# Schedule every 3 hours. Concurrency queues the next session; only one Telegram poller runs at a time.
+# The watchdog remains the recovery mechanism if scheduled runs are delayed or missed.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "0 */3 * * *"
 
 concurrency:
   group: rokhpadbot-poller
