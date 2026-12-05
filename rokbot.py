@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 import sqlite3
 from datetime import datetime
@@ -424,6 +426,62 @@ app.add_handler(
     MessageHandler(filters.TEXT & ~filters.COMMAND, button_router)
 )
 
-print("ROKHPADbot is running...")
+def polling_error(error):
+    # PTB retries transient polling NetworkError exceptions automatically.
+    logging.warning("Telegram polling network error; retrying: %s", error)
 
-app.run_polling()
+
+async def application_error(update, context):
+    logging.error(
+        "Unhandled update error",
+        exc_info=(type(context.error), context.error, context.error.__traceback__),
+    )
+
+
+app.add_error_handler(application_error)
+
+
+async def run_bot():
+    """Run one polling session and shut down the PTB application cleanly."""
+    await app.initialize()
+    try:
+        await app.start()
+        await app.updater.start_polling(
+            poll_interval=1.0,
+            timeout=30,
+            bootstrap_retries=-1,
+            drop_pending_updates=False,
+            read_timeout=30,
+            write_timeout=30,
+            connect_timeout=30,
+            pool_timeout=30,
+            error_callback=polling_error,
+        )
+        session_seconds = int(os.getenv("BOT_SESSION_SECONDS", "19800"))
+        logging.info(
+            "ROKHPADbot is running; planned session length: %s seconds.",
+            session_seconds,
+        )
+        await asyncio.sleep(session_seconds)
+    finally:
+        # Stop in dependency order; nested finally blocks ensure shutdown is attempted.
+        try:
+            if app.updater.running:
+                await app.updater.stop()
+        finally:
+            try:
+                if app.running:
+                    await app.stop()
+            finally:
+                await app.shutdown()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    try:
+        asyncio.run(run_bot())
+    except KeyboardInterrupt:
+        logging.info("ROKHPADbot stopped by keyboard interrupt.")

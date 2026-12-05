@@ -1,11 +1,11 @@
 name: RokhpadBot Watchdog
 
-# Check every 10 minutes. If no bot session is queued or running and the last
-# run has been quiet for 10 minutes, dispatch a fresh polling session.
+# Check every 5 minutes. If no bot session is queued or running and the last
+# run has been quiet for 5 minutes, dispatch a fresh polling session.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
 
 permissions:
   actions: write
@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: rokhpadbot-watchdog
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   recover:
@@ -29,31 +29,52 @@ jobs:
               owner,
               repo,
               workflow_id: "bot.yml",
-              per_page: 10
+              per_page: 20
             });
 
             const runs = data.workflow_runs || [];
-            const active = runs.find(run =>
-              ["queued", "pending", "in_progress", "waiting", "requested"].includes(run.status)
-            );
+            const activeStatuses = new Set([
+              "queued", "pending", "in_progress", "waiting", "requested"
+            ]);
+            const active = runs.filter(run => activeStatuses.has(run.status));
+            const now = Date.now();
+            const staleAfterMs = 5 * 60 * 60 * 1000 + 45 * 60 * 1000;
 
-            if (active) {
-              core.info(`Bot workflow is already ${active.status} (run #${active.run_number}).`);
+            const stale = active.filter(run => {
+              const started = Date.parse(run.run_started_at || run.created_at);
+              return Number.isFinite(started) && now - started > staleAfterMs;
+            });
+
+            for (const run of stale) {
+              core.warning(
+                `Bot run #${run.run_number} is stale; cancelling run ${run.id}.`
+              );
+              await github.rest.actions.cancelWorkflowRun({
+                owner,
+                repo,
+                run_id: run.id
+              });
+            }
+
+            const healthyActive = active.filter(run => !stale.includes(run));
+            if (healthyActive.length > 0) {
+              core.info(
+                `Bot workflow is active (run #${healthyActive[0].run_number}); no replacement needed.`
+              );
               return;
             }
 
             const latest = runs[0];
             const quietMs = latest?.updated_at
-              ? Date.now() - Date.parse(latest.updated_at)
+              ? now - Date.parse(latest.updated_at)
               : Number.POSITIVE_INFINITY;
-            const thresholdMs = 10 * 60 * 1000;
 
-            if (quietMs < thresholdMs) {
+            if (stale.length === 0 && quietMs < 5 * 60 * 1000) {
               core.info("The previous bot run ended recently; waiting for the next watchdog check.");
               return;
             }
 
-            core.warning("No active bot session found. Dispatching a replacement session.");
+            core.warning("No healthy bot session found. Dispatching a replacement.");
             await github.rest.actions.createWorkflowDispatch({
               owner,
               repo,
