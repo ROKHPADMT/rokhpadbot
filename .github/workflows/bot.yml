@@ -1,16 +1,17 @@
 name: RokhpadBot
 
-# GitHub-hosted runtime: one polling session stays below the 6-hour job limit.
-# A separate watchdog workflow dispatches a replacement session when this one ends.
-# Schedule every 3 hours. Concurrency queues the next session; only one Telegram poller runs at a time.
-# The watchdog remains the recovery mechanism if scheduled runs are delayed or missed.
+# Resilience v2 (2026-12-05)
+# - One long-polling session (~5h50m) stays under the 6-hour job limit.
+# - Schedule every 60 minutes so a new session is almost always ready.
+# - Concurrency group guarantees only one Telegram poller runs at a time.
+# - Watchdog (separate workflow) recovers if schedules are delayed or missed.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
   schedule:
-    - cron: "0 */3 * * *"
+    - cron: "0 * * * *"   # every hour
 
 concurrency:
   group: rokhpadbot-poller
@@ -56,5 +57,4 @@ jobs:
         if: always()
         run: |
           echo "Session finished at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "The Python runner performs a graceful shutdown before the job time limit."
-          echo "The database remains ephemeral; visitor data is never committed."
+          echo "Graceful shutdown completed. Database is ephemeral."
