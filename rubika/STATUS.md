@@ -1,83 +1,76 @@
 # Rubika Bot Progress — 2026-12-09
 
-## Confirmed project decisions
-- Standalone Rubika bot; Telegram source remains untouched.
-- Language: Python 3.11.
-- Transport: direct Rubika Bot API v3 over HTTPS using requests.
-- Development folder: `C:\\Rokhpad_Lab\\RokhpadRubikabot`.
-- Bot username: `RokhpadRubikabot`.
-- Display name: `ROKHPAD`.
-- Bot ID: `b0BXxR09b15d793fd2b199ca64139e96`.
-- Public bot URL: https://rubika.ir/RokhpadRubikabot
+## Reference architecture
+- Telegram bot source `rokbot.py` is the canonical behavioral template.
+- All Rokhpad messaging bots must share the same menu labels, order, prompts, workflow steps, and registration logic.
+- Rubika implementation is standalone; Telegram source remains untouched.
+- Python 3.11, direct Rubika Bot API v3, `requests` and `python-dotenv`.
 
-## Local environment reported by owner
-- `requests 2.34.2`
-- `python-dotenv 1.2.4`
-- Python 3.11
-- Local `.env` contains `RUBIKA_BOT_TOKEN`; it must never be committed or printed.
+## Rubika identity and local setup
+- Username: `RokhpadRubikabot`
+- Display name: `ROKHPAD`
+- Bot ID: `b0BXxR09b15d793fd2b199ca64139e96`
+- Public URL: https://rubika.ir/RokhpadRubikabot
+- Local project folder: `C:\\Rokhpad_Lab\\RokhpadRubikabot`
+- Local `.env` contains `RUBIKA_BOT_TOKEN`; never print or commit it.
+- Dependencies confirmed locally: `requests 2.34.2`, `python-dotenv 1.2.4`.
 
 ## Confirmed API tests
+- `getMe`: PASS (HTTP 200, API status OK, correct bot identity).
+- `getUpdates`: PASS (HTTP 200, API status OK, received NewMessage including text `سلام`).
+- `sendMessage`: PASS (HTTP 200, API status OK, message sent true).
+- Owner visually confirmed the bot's reply in the Rubika chat.
+- Continuous polling bot was tested by owner; a new `سلام` received the expected automatic reply.
 
-### getMe — PASS
-A local `test_rubika_api.py` calls:
-`POST https://botapi.rubika.ir/v3/{TOKEN}/getMe`
-and received HTTP 200, `status: OK`, with the expected bot username and ID.
-The local test file is preserved and should not be overwritten.
+## Telegram reference menu copied from root `rokbot.py`
+Main menu:
+1. 🔧 درخواست سرویس
+2. 🤖 سفارش ساخت ربات
+3. 📞 صحبت با کارشناس
+4. ℹ️ خدمات رخپاد
 
-### getUpdates — PASS
-A local `test_rubika_updates.py` called `getUpdates` and received:
-- HTTP 200
-- API status `OK`
-- 2 updates, including a `NewMessage`
-- The incoming text `سلام` was present.
-- A next offset was available.
-The test output was sanitized; no token or chat ID was printed.
+Service submenu:
+- 🔧 مشکل کامپیوتر / لپ‌تاپ
+- 💾 بازیابی اطلاعات
+- 🖨️ پرینتر و تجهیزات
+- 🌐 شبکه و اینترنت
+- ❌ لغو
 
-### sendMessage — PASS
-A local `test_rubika_send.py` retrieved the latest `NewMessage` and sent a reply:
-- getUpdates HTTP: 200
-- sendMessage HTTP: 200
-- sendMessage API status: `OK`
-- Message sent: `True`
-- Owner confirmed that the reply was visible in the Rubika chat.
+Service request flow:
+service selection → problem description → Tehran area → منزل/محل کار → phone → summary → confirmation and save.
 
-## API behavior observed
-- Endpoint pattern: `https://botapi.rubika.ir/v3/{TOKEN}/{METHOD}`.
-- Requests use POST with JSON bodies.
-- Updates are returned under `data.updates`.
-- The response includes `data.next_offset_id`; the continuous bot passes this value as `offset_id` on the next poll.
-- The sendMessage test used `chat_id`, `text`, and, when available, `reply_to_message_id`.
+Bot order flow:
+purpose → platform (تلگرام، روبیکا، بله، چند پیام‌رسان / سایر) → phone → save.
 
-Third-party API references used during implementation:
-- https://github.com/AliRn76/rubika-bot/blob/master/rubika_bot/requests.py
-- https://github.com/AliRn76/rubika-bot/blob/master/docs/fa/docs/methods.md
+Expert contact flow:
+phone → register contact request.
 
-## First continuous bot implementation
-File: `rubika/rubika_bot.py`
-- Continuous `getUpdates` polling loop.
-- Uses `next_offset_id` as the next request's `offset_id`.
-- Handles `NewMessage` and ignores other update types.
-- Replies using `sendMessage` and `reply_to_message_id` when available.
-- Reads the token only from local `.env`.
-- Logs no token, chat ID, or message content.
-- Retries after network/API errors; Ctrl+C stops the process.
-- Current handler is intentionally temporary and sends a basic welcome/receipt response. Main menu and business workflows are next.
+Services info:
+show the same service list as Telegram.
 
-## Security and deployment rules
-- Never commit `.env`, tokens, or token-bearing URLs.
-- Keep this Rubika project separate from the Telegram bot.
-- Test on the main Windows PC first.
-- Only after successful functional tests, transfer to the local RokhpadServer and test without VPN.
-- Do not claim production readiness until local-server connectivity is verified.
+## Rubika implementation files
+- `rubika/rubika_bot.py`: first continuous polling echo/welcome bot; keep as the known-good baseline.
+- `rubika/rubika_bot_menu.py`: first implementation of Telegram-matching menu and workflows.
+  - Uses Rubika `chat_keypad` for reply keyboards.
+  - Persists service requests and bot orders in SQLite (`rokhpad_rubika.db`).
+  - Persists in-progress user flow state in SQLite.
+  - Includes cancel handling and a main-menu return.
+  - Includes duplicate message protection.
+  - Reads manager destination only from optional `RUBIKA_ADMIN_CHAT_ID`; do not reuse Telegram `ADMIN_CHAT_ID` because it is a different platform/chat identifier.
+  - If `RUBIKA_ADMIN_CHAT_ID` is not configured, requests are saved locally and manager notification is skipped.
+- `test_rubika_api.py`, `test_rubika_updates.py`, and `test_rubika_send.py` are test scripts; preserve them.
+
+## Known deferred item
+- The missing sender identifier in the Telegram manager notification is a known Telegram-side defect. Owner explicitly deferred fixing it until after the menu workflows are completed. Do not divert current work to this issue.
+- Do not treat the Telegram manager chat ID as a Rubika manager chat ID.
 
 ## Current status
-- Bot identity / getMe: PASS.
-- Receiving updates / getUpdates: PASS.
-- Sending message / sendMessage API: PASS.
-- Owner visual confirmation of reply: PASS.
-- First continuous polling implementation: COMMITTED; local run test pending.
-- Main menu, service requests, recovery-data requests, bot-building orders, SQLite storage, manager notifications: NOT YET IMPLEMENTED.
-- Local server deployment: NOT YET TESTED.
+- API authentication, update reception, message sending: PASS.
+- Automatic polling and reply: PASS.
+- Telegram-matching Rubika menu/workflow code: COMMITTED; local installation and functional test pending.
+- Rubika manager chat destination: NOT CONFIGURED.
+- Final review / small fixes: deferred until menu flows are tested.
+- Local RokhpadServer deployment: NOT TESTED.
 
-## Next step
-Copy `rubika_bot.py` into `C:\\Rokhpad_Lab\\RokhpadRubikabot`, run it locally, and confirm that it answers a fresh message without manually running test scripts. Then build the service menu and SQLite workflow.
+## Immediate next step
+Install `rubika_bot_menu.py` as a new local file in `C:\\Rokhpad_Lab\\RokhpadRubikabot`, stop the old polling process with Ctrl+C before starting the new one, then test /start and each menu branch. Do not close or overwrite the owner's currently open Notepad windows; save the new script under its distinct filename.
