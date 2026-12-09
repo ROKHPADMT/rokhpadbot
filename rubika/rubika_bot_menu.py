@@ -3,6 +3,7 @@ import time
 import json
 import logging
 import sqlite3
+from contextlib import contextmanager
 import requests
 from dotenv import load_dotenv
 from datetime import datetime
@@ -101,10 +102,18 @@ def send_text(chat_id, text, rows=None, reply_to_message_id=None):
     return api_call("sendMessage", payload)
 
 
+@contextmanager
 def db():
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
@@ -456,13 +465,21 @@ def process_text(chat_id, message, text):
     main_menu(chat_id)
 
 
+def is_processed(message_key):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM processed_messages WHERE message_key = ?",
+            (message_key,),
+        ).fetchone()
+        return row is not None
+
+
 def mark_processed(message_key):
     with db() as conn:
-        cur = conn.execute(
+        conn.execute(
             "INSERT OR IGNORE INTO processed_messages(message_key, processed_at) VALUES(?, ?)",
             (message_key, datetime.now().isoformat(timespec="seconds")),
         )
-        return cur.rowcount == 1
 
 
 def process_update(update):
@@ -477,11 +494,13 @@ def process_update(update):
 
     message_id = message.get("message_id") or ""
     message_key = f"{chat_id}:{message_id}" if message_id else ""
-    if message_key and not mark_processed(message_key):
+    if message_key and is_processed(message_key):
         return
 
     text = message.get("text") or ""
     process_text(str(chat_id), message, text)
+    if message_key:
+        mark_processed(message_key)
     log.info("Processed an incoming message.")
 
 
