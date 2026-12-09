@@ -21,7 +21,7 @@ TOKEN = os.getenv("BOT_TOKEN")
 
 DB_FILE = "rokhpadbot.db"
 
-SERVICE, PROBLEM, AREA, LOCATION, PHONE, CONFIRM, EXPERT_PHONE, BOT_TYPE, BOT_PURPOSE, BOT_PLATFORM, BOT_FEATURES, BOT_PHONE, BOT_CONFIRM = range(13)
+SERVICE, PROBLEM, AREA, LOCATION, PHONE, CONFIRM, EXPERT_PHONE, BOT_PURPOSE, BOT_PLATFORM, BOT_PHONE = range(10)
 
 
 MAIN_KEYBOARD = [
@@ -57,12 +57,6 @@ BOT_PLATFORM_KEYBOARD = [
     ["چند پیام‌رسان / سایر"],
     ["❌ لغو"],
 ]
-
-BOT_CONFIRM_KEYBOARD = [
-    ["✅ تأیید و ارسال سفارش"],
-    ["❌ لغو"],
-]
-
 
 def init_db():
     conn = sqlite3.connect(DB_FILE)
@@ -164,19 +158,11 @@ async def start_expert_call(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def start_bot_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.message.reply_text(
-        "🤖 سفارش طراحی و ساخت ربات\n\n"
-        "چه نوع رباتی مدنظرتان است؟\n"
-        "مثلاً: ربات پاسخ‌گو، فروشگاهی، ثبت سفارش، پشتیبانی یا ربات اختصاصی.",
+        "🤖 سفارش طراحی و ساخت ربات\\n\\n"
+        "ربات را برای چه کاری نیاز دارید؟\\n"
+        "لطفاً کاربرد یا مسئله‌ای را که می‌خواهید ربات برایتان حل کند، کوتاه توضیح دهید.",
         reply_markup=ReplyKeyboardMarkup([["❌ لغو"]], resize_keyboard=True),
     )
-    return BOT_TYPE
-
-
-async def get_bot_type(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.message.text == "❌ لغو":
-        return await cancel(update, context)
-    context.user_data["bot_type"] = update.message.text.strip()
-    await update.message.reply_text("این ربات قرار است چه کاری انجام دهد؟ هدف یا مسئله‌ای را که باید حل کند توضیح دهید:")
     return BOT_PURPOSE
 
 
@@ -185,7 +171,7 @@ async def get_bot_purpose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await cancel(update, context)
     context.user_data["bot_purpose"] = update.message.text.strip()
     await update.message.reply_text(
-        "ربات برای کدام پیام‌رسان یا بستر ساخته شود؟",
+        "ربات را برای کدام پیام‌رسان نیاز دارید؟",
         reply_markup=ReplyKeyboardMarkup(BOT_PLATFORM_KEYBOARD, resize_keyboard=True),
     )
     return BOT_PLATFORM
@@ -196,50 +182,20 @@ async def get_bot_platform(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await cancel(update, context)
     context.user_data["bot_platform"] = update.message.text.strip()
     await update.message.reply_text(
-        "چه امکاناتی لازم دارید؟ موارد دلخواه را بنویسید؛ اگر هنوز مطمئن نیستید، بنویسید «نیاز به مشاوره دارم».",
+        "لطفاً شماره تماس خود را وارد کنید تا کارشناس رخپاد برای مشاوره و بررسی جزئیات با شما تماس بگیرد:",
         reply_markup=ReplyKeyboardMarkup([["❌ لغو"]], resize_keyboard=True),
     )
-    return BOT_FEATURES
-
-
-async def get_bot_features(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.message.text == "❌ لغو":
-        return await cancel(update, context)
-    context.user_data["bot_features"] = update.message.text.strip()
-    await update.message.reply_text("لطفاً شماره تماس برای هماهنگی را وارد کنید:")
     return BOT_PHONE
 
 
 async def get_bot_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message.text == "❌ لغو":
         return await cancel(update, context)
-    context.user_data["bot_phone"] = update.message.text.strip()
-    data = context.user_data
-    summary = (
-        "📋 خلاصه سفارش ساخت ربات\n\n"
-        f"🤖 نوع ربات: {data['bot_type']}\n"
-        f"🎯 کاربرد: {data['bot_purpose']}\n"
-        f"📱 بستر: {data['bot_platform']}\n"
-        f"⚙️ امکانات: {data['bot_features']}\n"
-        f"☎️ شماره تماس: {data['bot_phone']}\n\n"
-        "آیا اطلاعات صحیح است و سفارش برای بررسی به رخپاد ارسال شود؟"
-    )
-    await update.message.reply_text(
-        summary,
-        reply_markup=ReplyKeyboardMarkup(BOT_CONFIRM_KEYBOARD, resize_keyboard=True),
-    )
-    return BOT_CONFIRM
 
-
-async def confirm_bot_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    choice = update.message.text
-    if choice == "❌ لغو":
-        return await cancel(update, context)
-    if choice != "✅ تأیید و ارسال سفارش":
-        await update.message.reply_text("لطفاً یکی از گزینه‌های نمایش‌داده‌شده را انتخاب کنید.")
-        return BOT_CONFIRM
     data = context.user_data
+    data["bot_phone"] = update.message.text.strip()
     user = update.effective_user
+
     conn = sqlite3.connect(DB_FILE)
     cur = conn.cursor()
     cur.execute(
@@ -247,34 +203,40 @@ async def confirm_bot_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
         (user_id, username, bot_type, purpose, platform, features, phone, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (
-            user.id, user.username or "", data["bot_type"], data["bot_purpose"],
-            data["bot_platform"], data["bot_features"], data["bot_phone"],
+            user.id,
+            user.username or "",
+            "تعیین در مشاوره با کارشناس",
+            data["bot_purpose"],
+            data["bot_platform"],
+            "تعیین در مشاوره با کارشناس",
+            data["bot_phone"],
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         ),
     )
     order_id = cur.lastrowid
     conn.commit()
     conn.close()
+
     admin_chat_id = os.getenv("ADMIN_CHAT_ID")
     if admin_chat_id:
         notification = (
-            "🤖 سفارش جدید ساخت ربات رخپاد\n\n"
-            f"🆔 شماره سفارش: #{order_id}\n"
-            f"🤖 نوع ربات: {data['bot_type']}\n"
-            f"🎯 کاربرد: {data['bot_purpose']}\n"
-            f"📱 بستر: {data['bot_platform']}\n"
-            f"⚙️ امکانات: {data['bot_features']}\n"
-            f"☎️ شماره تماس: {data['bot_phone']}\n"
-            f"👤 کاربر: @{user.username if user.username else 'بدون نام کاربری'}\n"
+            "🤖 درخواست جدید مشاوره ساخت ربات رخپاد\\n\\n"
+            f"🆔 شماره درخواست: #{order_id}\\n"
+            f"🎯 کاربرد موردنظر: {data['bot_purpose']}\\n"
+            f"📱 پیام‌رسان: {data['bot_platform']}\\n"
+            f"☎️ شماره تماس برای پیگیری: {data['bot_phone']}\\n"
+            "⚙️ نوع ربات و امکانات: در تماس مشاوره مشخص شود\\n"
+            f"👤 کاربر: @{user.username if user.username else 'بدون نام کاربری'}\\n"
             f"🆔 شناسه کاربر: {user.id}"
         )
         try:
             await context.bot.send_message(chat_id=int(admin_chat_id), text=notification)
         except Exception as e:
             print(f"Bot order notification error: {e}")
+
     await update.message.reply_text(
-        f"✅ سفارش شما برای بررسی ثبت شد.\nشماره سفارش: #{order_id}\n"
-        "کارشناس رخپاد برای بررسی جزئیات و هماهنگی با شما تماس خواهد گرفت.",
+        f"✅ درخواست مشاوره شما ثبت شد.\\nشماره درخواست: #{order_id}\\n\\n"
+        "کارشناس رخپاد برای گفت‌وگو درباره جزئیات و امکانات موردنیاز با شما تماس خواهد گرفت.",
         reply_markup=ReplyKeyboardMarkup(MAIN_KEYBOARD, resize_keyboard=True),
     )
     context.user_data.clear()
@@ -569,25 +531,16 @@ conversation_handler = ConversationHandler(
         EXPERT_PHONE: [
             MessageHandler(filters.TEXT & ~filters.COMMAND, save_expert_phone)
         ],
-        BOT_TYPE: [
-            MessageHandler(filters.TEXT & ~filters.COMMAND, get_bot_type)
-        ],
-        BOT_PURPOSE: [
+BOT_PURPOSE: [
             MessageHandler(filters.TEXT & ~filters.COMMAND, get_bot_purpose)
         ],
         BOT_PLATFORM: [
             MessageHandler(filters.TEXT & ~filters.COMMAND, get_bot_platform)
         ],
-        BOT_FEATURES: [
-            MessageHandler(filters.TEXT & ~filters.COMMAND, get_bot_features)
-        ],
-        BOT_PHONE: [
+BOT_PHONE: [
             MessageHandler(filters.TEXT & ~filters.COMMAND, get_bot_phone)
         ],
-        BOT_CONFIRM: [
-            MessageHandler(filters.TEXT & ~filters.COMMAND, confirm_bot_order)
-        ],
-    },
+},
     allow_reentry=True,
     fallbacks=[
         CommandHandler("cancel", cancel),
