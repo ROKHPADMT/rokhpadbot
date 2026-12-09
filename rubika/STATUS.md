@@ -34,24 +34,34 @@ A local `test_rubika_updates.py` called `getUpdates` and received:
 The test output was sanitized; no token or chat ID was printed.
 
 ### sendMessage — PASS
-A local `test_rubika_send.py` retrieved the latest `NewMessage` and sent a reply to its chat:
+A local `test_rubika_send.py` retrieved the latest `NewMessage` and sent a reply:
 - getUpdates HTTP: 200
 - sendMessage HTTP: 200
 - sendMessage API status: `OK`
 - Message sent: `True`
-- Script output: `SUCCESS: Check the Rubika chat for the bot reply.`
-Owner confirmation that the reply is visible in the Rubika chat is still pending.
+- Owner confirmed that the reply was visible in the Rubika chat.
 
 ## API behavior observed
 - Endpoint pattern: `https://botapi.rubika.ir/v3/{TOKEN}/{METHOD}`.
 - Requests use POST with JSON bodies.
 - Updates are returned under `data.updates`.
-- The response included a next offset.
+- The response includes `data.next_offset_id`; the continuous bot passes this value as `offset_id` on the next poll.
 - The sendMessage test used `chat_id`, `text`, and, when available, `reply_to_message_id`.
 
 Third-party API references used during implementation:
 - https://github.com/AliRn76/rubika-bot/blob/master/rubika_bot/requests.py
 - https://github.com/AliRn76/rubika-bot/blob/master/docs/fa/docs/methods.md
+
+## First continuous bot implementation
+File: `rubika/rubika_bot.py`
+- Continuous `getUpdates` polling loop.
+- Uses `next_offset_id` as the next request's `offset_id`.
+- Handles `NewMessage` and ignores other update types.
+- Replies using `sendMessage` and `reply_to_message_id` when available.
+- Reads the token only from local `.env`.
+- Logs no token, chat ID, or message content.
+- Retries after network/API errors; Ctrl+C stops the process.
+- Current handler is intentionally temporary and sends a basic welcome/receipt response. Main menu and business workflows are next.
 
 ## Security and deployment rules
 - Never commit `.env`, tokens, or token-bearing URLs.
@@ -64,10 +74,10 @@ Third-party API references used during implementation:
 - Bot identity / getMe: PASS.
 - Receiving updates / getUpdates: PASS.
 - Sending message / sendMessage API: PASS.
-- Owner visual confirmation of reply in Rubika chat: PENDING.
-- Full polling loop and message handler: NOT YET IMPLEMENTED.
+- Owner visual confirmation of reply: PASS.
+- First continuous polling implementation: COMMITTED; local run test pending.
 - Main menu, service requests, recovery-data requests, bot-building orders, SQLite storage, manager notifications: NOT YET IMPLEMENTED.
 - Local server deployment: NOT YET TESTED.
 
-## Next implementation step
-After owner confirms the reply is visible, implement a standalone `rubika_bot.py` with a continuous polling loop, correct offset handling, duplicate-update protection, and a simple reply handler. Then test it locally before adding the service menu and SQLite workflow.
+## Next step
+Copy `rubika_bot.py` into `C:\\Rokhpad_Lab\\RokhpadRubikabot`, run it locally, and confirm that it answers a fresh message without manually running test scripts. Then build the service menu and SQLite workflow.
