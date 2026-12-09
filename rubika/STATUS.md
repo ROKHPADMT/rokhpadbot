@@ -16,19 +16,40 @@
 - Python 3.11
 - Local `.env` contains `RUBIKA_BOT_TOKEN`; it must never be committed or printed.
 
-## Confirmed API test
+## Confirmed API tests
+
+### getMe — PASS
 A local `test_rubika_api.py` calls:
 `POST https://botapi.rubika.ir/v3/{TOKEN}/getMe`
 and received HTTP 200, `status: OK`, with the expected bot username and ID.
 The local test file is preserved and should not be overwritten.
 
-## Next API tests
-1. Polling: `POST https://botapi.rubika.ir/v3/{TOKEN}/getUpdates` with JSON body such as `{"limit": 10}`; optional cursor `offset_id`.
-2. Response data is expected under `data.updates`, with `data.next_offset_id`.
-3. Sending: `POST https://botapi.rubika.ir/v3/{TOKEN}/sendMessage` with `{"chat_id":"...","text":"..." }`.
-4. Confirm the exact live response shape and actual incoming message before implementing the full bot.
+### getUpdates — PASS
+A local `test_rubika_updates.py` called `getUpdates` and received:
+- HTTP 200
+- API status `OK`
+- 2 updates, including a `NewMessage`
+- The incoming text `سلام` was present.
+- A next offset was available.
+The test output was sanitized; no token or chat ID was printed.
 
-The request shape above is supported by third-party Python API client source and documentation, not yet independently verified against this bot's live getUpdates call:
+### sendMessage — PASS
+A local `test_rubika_send.py` retrieved the latest `NewMessage` and sent a reply to its chat:
+- getUpdates HTTP: 200
+- sendMessage HTTP: 200
+- sendMessage API status: `OK`
+- Message sent: `True`
+- Script output: `SUCCESS: Check the Rubika chat for the bot reply.`
+Owner confirmation that the reply is visible in the Rubika chat is still pending.
+
+## API behavior observed
+- Endpoint pattern: `https://botapi.rubika.ir/v3/{TOKEN}/{METHOD}`.
+- Requests use POST with JSON bodies.
+- Updates are returned under `data.updates`.
+- The response included a next offset.
+- The sendMessage test used `chat_id`, `text`, and, when available, `reply_to_message_id`.
+
+Third-party API references used during implementation:
 - https://github.com/AliRn76/rubika-bot/blob/master/rubika_bot/requests.py
 - https://github.com/AliRn76/rubika-bot/blob/master/docs/fa/docs/methods.md
 
@@ -36,12 +57,17 @@ The request shape above is supported by third-party Python API client source and
 - Never commit `.env`, tokens, or token-bearing URLs.
 - Keep this Rubika project separate from the Telegram bot.
 - Test on the main Windows PC first.
-- Only after successful polling and sendMessage tests, transfer to the local RokhpadServer and test without VPN.
+- Only after successful functional tests, transfer to the local RokhpadServer and test without VPN.
 - Do not claim production readiness until local-server connectivity is verified.
 
 ## Current status
 - Bot identity / getMe: PASS.
-- Receiving updates: NOT YET TESTED.
-- Sending message: NOT YET TESTED.
-- Full menu, SQLite requests, manager notifications: NOT YET IMPLEMENTED.
+- Receiving updates / getUpdates: PASS.
+- Sending message / sendMessage API: PASS.
+- Owner visual confirmation of reply in Rubika chat: PENDING.
+- Full polling loop and message handler: NOT YET IMPLEMENTED.
+- Main menu, service requests, recovery-data requests, bot-building orders, SQLite storage, manager notifications: NOT YET IMPLEMENTED.
 - Local server deployment: NOT YET TESTED.
+
+## Next implementation step
+After owner confirms the reply is visible, implement a standalone `rubika_bot.py` with a continuous polling loop, correct offset handling, duplicate-update protection, and a simple reply handler. Then test it locally before adding the service menu and SQLite workflow.
