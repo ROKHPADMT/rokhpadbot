@@ -158,8 +158,8 @@ async def start_expert_call(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def start_bot_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.message.reply_text(
-        "🤖 سفارش طراحی و ساخت ربات\\n\\n"
-        "ربات را برای چه کاری نیاز دارید؟\\n"
+        "🤖 سفارش طراحی و ساخت ربات\n\n"
+        "ربات را برای چه کاری نیاز دارید؟\n"
         "لطفاً کاربرد یا مسئله‌ای را که می‌خواهید ربات برایتان حل کند، کوتاه توضیح دهید.",
         reply_markup=ReplyKeyboardMarkup([["❌ لغو"]], resize_keyboard=True),
     )
@@ -220,13 +220,13 @@ async def get_bot_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
     admin_chat_id = os.getenv("ADMIN_CHAT_ID")
     if admin_chat_id:
         notification = (
-            "🤖 درخواست جدید مشاوره ساخت ربات رخپاد\\n\\n"
-            f"🆔 شماره درخواست: #{order_id}\\n"
-            f"🎯 کاربرد موردنظر: {data['bot_purpose']}\\n"
-            f"📱 پیام‌رسان: {data['bot_platform']}\\n"
-            f"☎️ شماره تماس برای پیگیری: {data['bot_phone']}\\n"
-            "⚙️ نوع ربات و امکانات: در تماس مشاوره مشخص شود\\n"
-            f"👤 کاربر: @{user.username if user.username else 'بدون نام کاربری'}\\n"
+            "🤖 درخواست جدید مشاوره ساخت ربات رخپاد\n\n"
+            f"🆔 شماره درخواست: #{order_id}\n"
+            f"🎯 کاربرد موردنظر: {data['bot_purpose']}\n"
+            f"📱 پیام‌رسان: {data['bot_platform']}\n"
+            f"☎️ شماره تماس برای پیگیری: {data['bot_phone']}\n"
+            "⚙️ نوع ربات و امکانات: در تماس مشاوره مشخص شود\n"
+            f"👤 کاربر: @{user.username if user.username else 'بدون نام کاربری'}\n"
             f"🆔 شناسه کاربر: {user.id}"
         )
         try:
@@ -235,7 +235,7 @@ async def get_bot_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
             print(f"Bot order notification error: {e}")
 
     await update.message.reply_text(
-        f"✅ درخواست مشاوره شما ثبت شد.\\nشماره درخواست: #{order_id}\\n\\n"
+        f"✅ درخواست مشاوره شما ثبت شد.\nشماره درخواست: #{order_id}\n\n"
         "کارشناس رخپاد برای گفت‌وگو درباره جزئیات و امکانات موردنیاز با شما تماس خواهد گرفت.",
         reply_markup=ReplyKeyboardMarkup(MAIN_KEYBOARD, resize_keyboard=True),
     )
