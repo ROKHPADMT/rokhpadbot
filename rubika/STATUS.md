@@ -1,10 +1,17 @@
 # Rubika Bot Progress — 2026-12-10
 
-## Reference architecture
-- Telegram bot source `rokbot.py` is the canonical behavioral template.
-- All Rokhpad messaging bots must share the same menu labels, order, prompts, workflow steps, and registration logic.
-- Rubika implementation is standalone; Telegram source remains untouched.
-- Python 3.11, direct Rubika Bot API v3, `requests` and `python-dotenv`.
+## Project scope and operating decision
+- This chat is dedicated to completing the Rubika bot.
+- The final mission in this chat is to transfer the verified Rubika bot to RokhpadServer, configure it there, and verify that it runs from the server.
+- Other messaging-platform bots are to be prepared first; only after the bot set is ready will they be activated sequentially from the server.
+- The owner will physically reassemble RokhpadServer and return before server-transfer work begins.
+- The owner reports that drive C: on the main PC is becoming critically full. Avoid unnecessary downloads, duplicate environments, caches, and large temporary files on the main PC. Prefer moving suitable runtime/deployment work to the server when appropriate, without prematurely moving the unfinished bot.
+- Keep this scope narrow: finish Rubika, document it, then server transfer/activation as the final Rubika task. Do not start unrelated bot platforms in this chat.
+
+## Behavioral source of truth
+- Telegram bot source `rokbot.py` is the canonical behavioral reference for labels, menu order, prompts, workflow steps, and request logic.
+- Rubika implementation is standalone; do not modify Telegram code while completing Rubika.
+- The known Telegram missing-user-identity issue is deferred to a later version and is not a blocker for launch.
 
 ## Rubika identity and local setup
 - Username: `RokhpadRubikabot`
@@ -12,17 +19,16 @@
 - Bot ID: `b0BXxR09b15d793fd2b199ca64139e96`
 - Public URL: https://rubika.ir/RokhpadRubikabot
 - Local project folder: `C:\\Rokhpad_Lab\\RokhpadRubikabot`
-- Local `.env` contains `RUBIKA_BOT_TOKEN`; never print or commit it.
-- Dependencies confirmed locally: `requests 2.34.2`, `python-dotenv 1.2.4`.
+- Python 3.11; dependencies `requests` and `python-dotenv`.
+- Local `.env` contains the private `RUBIKA_BOT_TOKEN` and the manager destination setting. Never print, transmit, or commit `.env`, the bot token, or private chat identifiers.
 
-## Confirmed API tests
-- `getMe`: PASS (HTTP 200, API status OK, correct bot identity).
-- `getUpdates`: PASS (HTTP 200, API status OK, received NewMessage including text `سلام`).
-- `sendMessage`: PASS (HTTP 200, API status OK, message sent true).
-- Owner visually confirmed the bot's reply in the Rubika chat.
-- Continuous polling bot was tested by owner; a new `سلام` received the expected automatic reply.
+## Current implementation files
+- `rubika/rubika_bot.py`: first polling echo/welcome implementation; preserve as known-good baseline.
+- `rubika/rubika_bot_menu.py`: current menu/workflow implementation.
+- `rubika/test_rubika_api.py`, `rubika/test_rubika_updates.py`, `rubika/test_rubika_send.py`: API test scripts; preserve.
+- Runtime SQLite database `rokhpad_rubika.db` is created beside the local script. It is local operational data, intentionally not committed. Do not delete/overwrite; back it up before migration.
 
-## Telegram reference menu copied from root `rokbot.py`
+## Menu and workflows
 Main menu:
 1. 🔧 درخواست سرویس
 2. 🤖 سفارش ساخت ربات
@@ -37,67 +43,59 @@ Service submenu:
 - ❌ لغو
 
 Service request flow:
-service selection → problem description → Tehran area → منزل/محل کار → phone → summary → confirmation and save.
+service selection → problem description → Tehran area → home/workplace → phone number → summary → confirmation/save.
 
 Bot order flow:
-purpose → platform (تلگرام، روبیکا، بله، چند پیام‌رسان / سایر) → phone → save.
+purpose/description → platform (Telegram, Rubika, Bale, multi-messenger/other) → phone number → save.
 
 Expert contact flow:
-phone → register contact request.
+phone number → register contact request.
 
-Services info:
-show the same service list as Telegram.
+Services information:
+show service list.
 
-## Rubika implementation files
-- `rubika/rubika_bot.py`: first continuous polling echo/welcome bot; keep as the known-good baseline.
-- `rubika/rubika_bot_menu.py`: menu and workflow implementation matching the Telegram reference.
-  - Uses Rubika `chat_keypad` for reply keyboards.
-  - Persists service requests and bot orders in SQLite (`rokhpad_rubika.db`).
-  - Persists in-progress user flow state in SQLite.
-  - Includes cancel handling and a main-menu return.
-  - Includes duplicate message protection.
-  - Reads manager destination only from optional `RUBIKA_ADMIN_CHAT_ID`; do not reuse Telegram `ADMIN_CHAT_ID` because it is a different platform/chat identifier.
-  - If `RUBIKA_ADMIN_CHAT_ID` is not configured, requests are saved locally and manager notification is skipped.
-- `test_rubika_api.py`, `test_rubika_updates.py`, and `test_rubika_send.py` are test scripts; preserve them.
-- Local database file is generated beside the running script; it is runtime data and is not committed. Keep a local backup of it if submitted requests must be retained.
+Cancel and return-to-main-menu handling are implemented.
 
-## 2026-12-10 local menu run and owner verification
-- The owner downloaded `rubika_bot_menu.py` into `C:\\Rokhpad_Lab\\RokhpadRubikabot`; observed file size was 18,531 bytes.
-- Command used: `py rubika_bot_menu.py`.
-- Startup confirmed by console: `ROKHPAD Rubika menu bot is running. Stop with Ctrl+C.`
-- Console processed incoming messages continuously without a reported runtime exception.
-- Owner visually confirmed the four-button main menu in Rubika:
-  - 🔧 درخواست سرویس
-  - 🤖 سفارش ساخت ربات
-  - 📞 صحبت با کارشناس
-  - ℹ️ خدمات رخپاد
-- Owner reported that the bot and its tested interactions were working well.
-- At 14:18 local console time, the service/order workflow reached the manager-notification step and logged:
-  `Admin notification skipped: RUBIKA_ADMIN_CHAT_ID is not configured.`
-  This is expected configuration behavior, not a bot crash. The manager notification was not sent.
-- Repeated welcome/menu prompts visible during the first run were attributed by the owner to messages/actions from prior manual experimentation; do not treat them as a confirmed code defect.
-- The owner stopped the running process with Ctrl+C at the end of the prior work session. To resume, open PowerShell and run:
-  `cd C:\\Rokhpad_Lab\\RokhpadRubikabot`
-  `py rubika_bot_menu.py`
+## Verified behavior (owner-confirmed)
+- `getMe`: HTTP 200 / API OK; correct bot identity.
+- `getUpdates`: HTTP 200 / API OK; incoming updates received.
+- `sendMessage`: HTTP 200 / API OK; owner received the reply.
+- Continuous polling/reply was tested successfully.
+- `rubika_bot_menu.py` started successfully with:
+  `ROKHPAD Rubika menu bot is running. Stop with Ctrl+C.`
+- Owner visually confirmed the four-button main menu.
+- Owner tested the menu interactions and reported that the bot's functions and results worked correctly.
+- Initially, manager notification was skipped because `RUBIKA_ADMIN_CHAT_ID` was not configured. The owner then added the Rubika manager chat destination to the local `.env` (private value intentionally excluded from GitHub).
+- After restarting the bot, the owner submitted a test request through **«صحبت با کارشناس»**. The owner explicitly confirmed: **the manager notification was successfully delivered**.
+- The earlier `Admin notification skipped` condition is therefore resolved in the owner's local configuration and actual delivery test.
+- The owner reports that phone number is delivered, allowing direct follow-up with the customer.
 
-## Known deferred item
-- The missing sender identifier in the Telegram manager notification is a known Telegram-side defect. Owner explicitly deferred fixing it until after the menu workflows are completed. Do not divert current work to this issue.
-- Do not treat the Telegram manager chat ID as a Rubika manager chat ID.
+## Known issue — defer to Version 2
+- Manager notifications do not currently include the customer's display name / clickable identity in the way the original Telegram bot did.
+- The same symptom exists in the newer Telegram implementation; the older Telegram prototype included the user's name, which could be clicked to open the user's profile/chat.
+- Rubika manager notification delivery and phone-number delivery work; this identity-display issue is not blocking order intake.
+- Owner decision: do not interrupt current rollout to fix this. Record it for Version 2 and investigate consistently across Telegram and Rubika then.
+- Do not claim user identity is fully captured. Phone number is currently the available contact route.
+- Do not modify Telegram `rokbot.py` as part of the current Rubika work.
 
-## Current status (handoff)
-- Rubika API authentication, update reception, message sending: PASS.
-- Automatic polling and reply: PASS.
-- Main menu rendering in Rubika: PASS (owner visually verified).
-- Menu/workflow execution: owner reports successful operation in local test; further systematic branch-by-branch regression remains appropriate during final review.
-- Local manager notification: NOT ENABLED; `RUBIKA_ADMIN_CHAT_ID` is not configured.
-- SQLite persistence is implemented; inspect the local database before claiming specific submitted records are present.
-- Final review / small fixes: pending.
-- Local RokhpadServer deployment: NOT TESTED.
-- Telegram sender-ID defect: deferred, unchanged.
+## Remaining Rubika work before server transfer
+1. Continue final review of Rubika code and systematically test each workflow: service request, bot order, expert contact, services information, cancel, and return-to-main-menu.
+2. Check local SQLite persistence and verify records without exposing personal customer data in GitHub.
+3. Review startup/recovery behavior and safe configuration for long-running server operation.
+4. Preserve a clear local backup of the working source and database before moving anything.
+5. When the owner has reassembled RokhpadServer, transfer the Rubika project and its required runtime configuration securely, without committing `.env` or the database.
+6. Start the bot on the server and verify real Rubika updates, replies, and manager notifications there. This is the final mission of this chat.
 
-## Next actions (in order)
-1. Obtain the Rubika manager chat ID safely and set `RUBIKA_ADMIN_CHAT_ID` in the local `.env`; never share the bot token.
-2. Restart the Rubika menu bot and submit a test request; verify the manager receives the notification.
-3. Review the saved SQLite records and systematically test each menu branch, cancellation, and return-to-main-menu behavior.
-4. Only after local verification, plan deployment to RokhpadServer.
-5. Keep Telegram `rokbot.py` unchanged unless the owner explicitly resumes the deferred Telegram defect.
+## Server context (known, not yet deployment-verified)
+- Windows 10 Pro 64-bit, version 22H2.
+- Hostname: `DESKTOP-RMK48FV`.
+- LAN address previously recorded: `192.168.1.100`.
+- Hardware: Pentium E5200 2.5 GHz, 4 GB DDR2 RAM, 250 GB HDD.
+- Server was physically disassembled by the owner and is to be reassembled before deployment.
+- No claim is made that Rubika has already been deployed or tested on this server.
+
+## Handoff/security rules
+- Never commit `.env`, bot tokens, private manager chat IDs, customer phone numbers, or the runtime SQLite database.
+- Keep the Telegram source untouched; it remains the behavioral reference.
+- Keep the current Version 1 operational unless a concrete defect blocks order intake.
+- Commit source/documentation changes to `ROKHPADMT/rokhpadbot` and verify the resulting GitHub files.
