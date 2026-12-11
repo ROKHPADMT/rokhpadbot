@@ -99,3 +99,14 @@ Cancel and return-to-main-menu handling are implemented.
 - Keep the Telegram source untouched; it remains the behavioral reference.
 - Keep the current Version 1 operational unless a concrete defect blocks order intake.
 - Commit source/documentation changes to `ROKHPADMT/rokhpadbot` and verify the resulting GitHub files.
+
+
+## Server deployment update — 2026-12-11
+- Server deployment is now successful: the owner copied the seven Rubika project entries into `D:\\RokhpadServer\\Rubika`; the original main-PC source remains intact.
+- Server Python 3.11 was present. The owner installed `requests 2.34.2`; `python-dotenv 1.0.1` was already available. No reinstall is needed unless a later concrete error indicates otherwise.
+- From `D:\\RokhpadServer\\Rubika`, `py rubika_bot_menu.py` launched successfully and logged: `ROKHPAD Rubika menu bot is running. Stop with Ctrl+C.`
+- The owner tested the bot in Rubika and confirmed that it works correctly on the server.
+- A subsequent power outage stopped the server process. The files and Python packages are not reported lost; the bot simply needs to be relaunched after boot until startup automation is configured.
+- Remaining final task: configure and test automatic startup/recovery on Windows. NSSM at `C:\\NSSM\\nssm.exe` is a historical note only and must be checked before use.
+- Full current server layout, file inventory, runtime details, exact launch command, power-loss behavior, security rules, and automation handoff are documented in [SERVER_DEPLOYMENT_CHECKPOINT_2026-12-11.md](SERVER_DEPLOYMENT_CHECKPOINT_2026-12-11.md).
+- Do not commit `.env`, the SQLite database, tokens, private chat IDs, or customer data. Do not modify Telegram source.
