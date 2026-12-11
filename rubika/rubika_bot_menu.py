@@ -3,12 +3,14 @@ import time
 import json
 import logging
 import sqlite3
+import re
 from contextlib import contextmanager
 import requests
 from dotenv import load_dotenv
 from datetime import datetime
 
 # ROKHPAD Rubika bot — menu/workflow implementation matching Telegram rokbot.py.
+# Mother pattern: strong claim-first idempotency, persisted offset, clean state machine.
 load_dotenv()
 
 TOKEN = os.getenv("RUBIKA_BOT_TOKEN")
@@ -92,14 +94,51 @@ def keypad(rows):
     }
 
 
+_ACTIVE_KEYPADS = {}
+
 def send_text(chat_id, text, rows=None, reply_to_message_id=None):
     payload = {"chat_id": chat_id, "text": text}
+    chat_key = str(chat_id)
+    new_signature = None
     if rows is not None:
-        payload["chat_keypad"] = keypad(rows)
-        payload["chat_keypad_type"] = "New"
+        signature = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+        if _ACTIVE_KEYPADS.get(chat_key) != signature:
+            payload["chat_keypad"] = keypad(rows)
+            payload["chat_keypad_type"] = "New"
+            new_signature = signature
     if reply_to_message_id:
         payload["reply_to_message_id"] = reply_to_message_id
-    return api_call("sendMessage", payload)
+    result = api_call("sendMessage", payload)
+    if new_signature is not None:
+        _ACTIVE_KEYPADS[chat_key] = new_signature
+    return result
+
+
+def normalize_iranian_mobile(value):
+    digits = str(value or "").strip()
+    for fa, en in zip("۰۱۲۳۴۵۶۷۸۹", "0123456789"):
+        digits = digits.replace(fa, en)
+    for ar, en in zip("٠١٢٣٤٥٦٧٨٩", "0123456789"):
+        digits = digits.replace(ar, en)
+    digits = re.sub(r"[\s()-]", "", digits)
+    if digits.startswith("+98"):
+        digits = "0" + digits[3:]
+    elif digits.startswith("0098"):
+        digits = "0" + digits[4:]
+    elif digits.startswith("98") and len(digits) == 12:
+        digits = "0" + digits[2:]
+    return digits if re.fullmatch(r"09\d{9}", digits) else None
+
+
+def get_chat_username(chat_id):
+    try:
+        data = api_call("getChat", {"chat_id": str(chat_id)})
+        chat = data.get("chat") if isinstance(data, dict) else None
+        chat = chat if isinstance(chat, dict) else data
+        return str((chat or {}).get("username") or "").strip().lstrip("@")
+    except Exception as exc:
+        log.warning("Could not resolve username for chat %s (%s).", str(chat_id)[:8], type(exc).__name__)
+        return ""
 
 
 @contextmanager
@@ -150,6 +189,12 @@ def init_db():
                 processed_at TEXT NOT NULL
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS bot_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+        """)
 
 
 def load_state(chat_id):
@@ -184,15 +229,38 @@ def ensure_state_table():
         """)
 
 
+def load_offset():
+    with db() as conn:
+        row = conn.execute(
+            "SELECT value FROM bot_meta WHERE key = 'offset_id'"
+        ).fetchone()
+    return row["value"] if row else None
+
+
+def save_offset(offset_id):
+    if not offset_id:
+        return
+    with db() as conn:
+        conn.execute("""
+            INSERT INTO bot_meta(key, value) VALUES('offset_id', ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        """, (str(offset_id),))
+
+
 def user_details(message):
     sender = message.get("sender") or {}
     sender_id = message.get("sender_id") or sender.get("user_id") or ""
-    username = (
-        message.get("username")
-        or sender.get("username")
-        or ""
+    username = message.get("username") or sender.get("username") or ""
+    return str(sender_id), str(username).strip().lstrip("@")
+
+
+def user_contact_lines(chat_id, sender_id, username):
+    username = (username or get_chat_username(chat_id) or "").strip().lstrip("@")
+    return (
+        f"👤 نام کاربری روبیکا: @{username}"
+        if username
+        else "👤 نام کاربری روبیکا: در اطلاعات قابل دریافت نبود"
     )
-    return str(sender_id), str(username)
 
 
 def notify_admin(text):
@@ -207,11 +275,12 @@ def notify_admin(text):
 
 def main_menu(chat_id, greeting=False, reply_to=None):
     text = (
-        "سلام 👋\n"
-        "به رخپاد خوش آمدید.\n"
-        "این ربات برای ثبت درخواست تعمیر و سرویس کامپیوتر و لپ‌تاپ، "
-        "پرینتر و تجهیزات، خدمات شبکه، بازیابی اطلاعات و سفارش طراحی و ساخت ربات است.\n\n"
-        "لطفاً از منوی زیر انتخاب کنید:"
+        ("\n\n\n\n" if greeting else "")
+        + "سلام 👋\n"
+        + "به رخپاد خوش آمدید.\n"
+        + "این ربات برای ثبت درخواست تعمیر و سرویس کامپیوتر و لپ‌تاپ، "
+        + "پرینتر و تجهیزات، خدمات شبکه، بازیابی اطلاعات و سفارش طراحی و ساخت ربات است.\n\n"
+        + "لطفاً از منوی زیر انتخاب کنید:"
         if greeting else "لطفاً یکی از گزینه‌های منو را انتخاب کنید:"
     )
     send_text(chat_id, text, MAIN_KEYBOARD, reply_to)
@@ -244,7 +313,7 @@ def finish_request(chat_id, state, sender_id, username):
         f"📍 محدوده: {state['area']}\n"
         f"🏠 محل خدمت: {state['location']}\n"
         f"📞 شماره تماس: {state['phone']}\n"
-        f"👤 کاربر: @{username if username else 'بدون نام کاربری'}"
+        f"{user_contact_lines(chat_id, sender_id, username)}"
     )
     notify_admin(admin_text)
     state.clear()
@@ -279,7 +348,7 @@ def finish_bot_order(chat_id, state, sender_id, username):
         f"📱 پیام‌رسان: {state['bot_platform']}\n"
         f"☎️ شماره تماس برای پیگیری: {state['bot_phone']}\n"
         "⚙️ نوع ربات و امکانات: در تماس مشاوره مشخص شود\n"
-        f"👤 کاربر: @{username if username else 'بدون نام کاربری'}"
+        f"{user_contact_lines(chat_id, sender_id, username)}"
     )
     notify_admin(admin_text)
     state.clear()
@@ -392,7 +461,11 @@ def process_text(chat_id, message, text):
         return
 
     if step == "phone":
-        state["phone"] = text
+        phone = normalize_iranian_mobile(text)
+        if not phone:
+            send_text(chat_id, "شماره معتبر نیست. شماره موبایل را مانند 09123456789 وارد کنید:", CANCEL_KEYBOARD)
+            return
+        state["phone"] = phone
         state["step"] = "confirm"
         save_state(chat_id, state)
         summary = (
@@ -415,11 +488,14 @@ def process_text(chat_id, message, text):
         return
 
     if step == "expert_phone":
+        phone = normalize_iranian_mobile(text)
+        if not phone:
+            send_text(chat_id, "شماره معتبر نیست. شماره موبایل را مانند 09123456789 وارد کنید:", CANCEL_KEYBOARD)
+            return
         admin_text = (
             "📞 درخواست تماس با کارشناس\n\n"
-            f"📱 شماره تماس: {text}\n"
-            f"🆔 شناسه کاربر: {sender_id or 'در دسترس نیست'}\n"
-            f"👤 نام کاربری: @{username if username else 'بدون نام کاربری'}"
+            f"📱 شماره تماس: {phone}\n"
+            f"{user_contact_lines(chat_id, sender_id, username)}"
         )
         notify_admin(admin_text)
         state.clear()
@@ -454,7 +530,11 @@ def process_text(chat_id, message, text):
         return
 
     if step == "bot_phone":
-        state["bot_phone"] = text
+        phone = normalize_iranian_mobile(text)
+        if not phone:
+            send_text(chat_id, "شماره معتبر نیست. شماره موبایل را مانند 09123456789 وارد کنید:", CANCEL_KEYBOARD)
+            return
+        state["bot_phone"] = phone
         finish_bot_order(chat_id, state, sender_id, username)
         return
 
@@ -465,21 +545,19 @@ def process_text(chat_id, message, text):
     main_menu(chat_id)
 
 
-def is_processed(message_key):
+def try_claim_update(message_key):
+    """Atomic claim: returns True only if this process is the first to claim the key.
+    Prevents double-processing even under concurrent or redelivered updates.
+    """
+    if not message_key:
+        # No stable key → process but do not record (rare; log will show).
+        return True
     with db() as conn:
-        row = conn.execute(
-            "SELECT 1 FROM processed_messages WHERE message_key = ?",
-            (message_key,),
-        ).fetchone()
-        return row is not None
-
-
-def mark_processed(message_key):
-    with db() as conn:
-        conn.execute(
+        cur = conn.execute(
             "INSERT OR IGNORE INTO processed_messages(message_key, processed_at) VALUES(?, ?)",
             (message_key, datetime.now().isoformat(timespec="seconds")),
         )
+        return cur.rowcount == 1
 
 
 def process_update(update):
@@ -487,6 +565,8 @@ def process_update(update):
         return
 
     message = update.get("new_message") or {}
+    if message.get("sender_type") and message.get("sender_type") != "User":
+        return
     chat_id = message.get("chat_id") or update.get("chat_id")
     if not chat_id:
         log.warning("Incoming message without chat_id; ignored.")
@@ -494,14 +574,19 @@ def process_update(update):
 
     message_id = message.get("message_id") or ""
     message_key = f"{chat_id}:{message_id}" if message_id else ""
-    if message_key and is_processed(message_key):
+
+    # Claim first (exactly-once semantics for a given message_key).
+    if not try_claim_update(message_key):
+        log.info("Duplicate update skipped | key=%s", (message_key or "")[:40])
         return
 
     text = message.get("text") or ""
-    process_text(str(chat_id), message, text)
-    if message_key:
-        mark_processed(message_key)
-    log.info("Processed an incoming message.")
+    try:
+        process_text(str(chat_id), message, text)
+        log.info("Processed message | key=%s", (message_key or "no-id")[:40])
+    except Exception as exc:
+        # Already claimed; do not retry automatically. Log and continue.
+        log.error("Handler error after claim (%s). key=%s", type(exc).__name__, (message_key or "")[:40])
 
 
 def run():
@@ -510,8 +595,10 @@ def run():
 
     init_db()
     ensure_state_table()
-    offset_id = None
+    offset_id = load_offset()
     log.info("ROKHPAD Rubika menu bot is running. Stop with Ctrl+C.")
+    if offset_id:
+        log.info("Resumed from persisted offset.")
 
     while True:
         try:
@@ -526,6 +613,7 @@ def run():
             next_offset_id = data.get("next_offset_id")
             if next_offset_id:
                 offset_id = next_offset_id
+                save_offset(offset_id)
 
             if not data.get("updates"):
                 time.sleep(1)
