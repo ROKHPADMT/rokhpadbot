@@ -113,3 +113,7 @@ Before automation:
 
 ## Version 1 deferred issue
 Manager notifications currently deliver the request and customer phone number, but the customer's display name / clickable Rubika identity is not included. The owner previously approved deferring this to Version 2, coordinated with the Telegram behavior review. It is not a blocker for current service intake.
+
+
+## Repository inventory note
+The live server-folder screenshot includes `test_rubika_api.py`, but the current GitHub `rubika/` directory listing contains the production scripts, the other two test scripts, STATUS, HANDOFF, and this checkpoint; it does not list `test_rubika_api.py`. The test file exists on the server copy per the owner's screenshot, but its absence from the repository has not been corrected in this checkpoint. This is non-blocking for production runtime; preserve the server copy and optionally archive the test script in a later documentation/source sync.
