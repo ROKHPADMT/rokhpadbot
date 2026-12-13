@@ -1,3 +1,3 @@
 RokhpadBot keepalive
-last_wake_utc: 2026-12-13T04:10:38Z
-reason: watchdog auto-wake (no in-progress Actions run)
+last_wake_utc: 2026-12-13T13:35:37Z
+reason: scheduled keepalive (resilience v2)
